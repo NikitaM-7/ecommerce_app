@@ -1,0 +1,207 @@
+[33mcommit 6bb22d2aac74b7fb97a189a40740bf0b74760c08[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m
+Author: prathampatiil <pratham.patil1001@gmail.com>
+Date:   Sat Jan 24 16:22:23 2026 +0530
+
+    color bars,time filter for admin
+
+[1mdiff --git a/lib/controllers/orders_controller.dart b/lib/controllers/orders_controller.dart[m
+[1mindex dc5b287..c80f29e 100644[m
+[1m--- a/lib/controllers/orders_controller.dart[m
+[1m+++ b/lib/controllers/orders_controller.dart[m
+[36m@@ -2,9 +2,28 @@[m [mimport 'package:get/get.dart';[m
+ import '../models/order_model.dart';[m
+ import 'product_controller.dart';[m
+ [m
+[32m+[m[32m// ================= TIME FILTER =================[m
+[32m+[m[32menum TimeFilter { today, last7Days, last30Days, all }[m
+[32m+[m
+[32m+[m[32mextension TimeFilterLabel on TimeFilter {[m
+[32m+[m[32m  String get label {[m
+[32m+[m[32m    switch (this) {[m
+[32m+[m[32m      case TimeFilter.today:[m
+[32m+[m[32m        return "Today";[m
+[32m+[m[32m      case TimeFilter.last7Days:[m
+[32m+[m[32m        return "7 Days";[m
+[32m+[m[32m      case TimeFilter.last30Days:[m
+[32m+[m[32m        return "30 Days";[m
+[32m+[m[32m      case TimeFilter.all:[m
+[32m+[m[32m        return "All";[m
+[32m+[m[32m    }[m
+[32m+[m[32m  }[m
+[32m+[m[32m}[m
+[32m+[m
+ class OrdersController extends GetxController {[m
+[31m-  // ================= ORDERS STATE =================[m
+[32m+[m[32m  // ================= STATE =================[m
+   final RxList<OrderModel> orders = <OrderModel>[].obs;[m
+[32m+[m[32m  final Rx<TimeFilter> selectedFilter = TimeFilter.all.obs;[m
+ [m
+   // ================= PLACE ORDER =================[m
+   void placeOrder(OrderModel order) {[m
+[36m@@ -12,37 +31,27 @@[m [mclass OrdersController extends GetxController {[m
+     orders.refresh();[m
+   }[m
+ [m
+[31m-  // ================= UPDATE STATUS (ADMIN) =================[m
+[32m+[m[32m  // ================= UPDATE STATUS =================[m
+   void updateStatus(String id, String status) {[m
+[31m-    final OrderModel? order = orders.firstWhereOrNull((o) => o.id == id);[m
+[31m-[m
+[32m+[m[32m    final order = orders.firstWhereOrNull((o) => o.id == id);[m
+     if (order == null) return;[m
+ [m
+[31m-    // ❌ Prevent updates after cancellation[m
+     if (order.status == "Cancelled") {[m
+[31m-      Get.snackbar([m
+[31m-        "Invalid Action",[m
+[31m-        "Cancelled orders cannot be updated",[m
+[31m-      );[m
+[32m+[m[32m      Get.snackbar("Invalid Action", "Cancelled orders cannot be updated");[m
+       return;[m
+     }[m
+ [m
+     order.status = status;[m
+     orders.refresh();[m
+ [m
+[31m-    Get.snackbar([m
+[31m-      "Order Updated",[m
+[31m-      "Order status updated to $status",[m
+[31m-    );[m
+[32m+[m[32m    Get.snackbar("Order Updated", "Order updated to $status");[m
+   }[m
+ [m
+[31m-  // ================= CANCEL ORDER + RESTORE STOCK =================[m
+[32m+[m[32m  // ================= CANCEL ORDER =================[m
+   void cancelOrder(String orderId) {[m
+[31m-    final OrderModel? order = orders.firstWhereOrNull((o) => o.id == orderId);[m
+[31m-[m
+[32m+[m[32m    final order = orders.firstWhereOrNull((o) => o.id == orderId);[m
+     if (order == null) return;[m
+ [m
+[31m-    // ❌ Cannot cancel after shipped / delivered[m
+     if (order.status == "Shipped" || order.status == "Delivered") {[m
+       Get.snackbar([m
+         "Cannot Cancel",[m
+[36m@@ -51,62 +60,79 @@[m [mclass OrdersController extends GetxController {[m
+       return;[m
+     }[m
+ [m
+[31m-    // 🔁 RESTORE PRODUCT STOCK[m
+[31m-    final ProductController productController = Get.find<ProductController>();[m
+[32m+[m[32m    final productController = Get.find<ProductController>();[m
+ [m
+     for (final item in order.items) {[m
+       final product =[m
+           productController.products.firstWhereOrNull((p) => p.id == item.id);[m
+[31m-[m
+[31m-      if (product != null) {[m
+[31m-        product.stock += 1;[m
+[31m-      }[m
+[32m+[m[32m      if (product != null) product.stock += 1;[m
+     }[m
+ [m
+     productController.products.refresh();[m
+ [m
+[31m-    // 🚫 MARK ORDER AS CANCELLED[m
+     order.status = "Cancelled";[m
+     orders.refresh();[m
+ [m
+[31m-    Get.snackbar([m
+[31m-      "Order Cancelled",[m
+[31m-      "Order cancelled and stock restored",[m
+[31m-    );[m
+[32m+[m[32m    Get.snackbar("Order Cancelled", "Stock restored successfully");[m
+   }[m
+ [m
+   // =====================================================[m
+[31m-  // ================= ADMIN ANALYTICS ===================[m
+[32m+[m[32m  // ================= FILTERED ORDERS ===================[m
+   // =====================================================[m
+ [m
+[31m-  /// Total orders (including cancelled)[m
+[31m-  int get totalOrders => orders.length;[m
+[32m+[m[32m  List<OrderModel> get filteredOrders {[m
+[32m+[m[32m    final now = DateTime.now();[m
+[32m+[m
+[32m+[m[32m    return orders.where((o) {[m
+[32m+[m[32m      final created = o.createdAt;[m
+[32m+[m
+[32m+[m[32m      switch (selectedFilter.value) {[m
+[32m+[m[32m        case TimeFilter.today:[m
+[32m+[m[32m          return created.year == now.year &&[m
+[32m+[m[32m              created.month == now.month &&[m
+[32m+[m[32m              created.day == now.day;[m
+[32m+[m
+[32m+[m[32m        case TimeFilter.last7Days:[m
+[32m+[m[32m          return created.isAfter(now.subtract(const Duration(days: 7)));[m
+ [m
+[31m-  /// Total revenue (excluding cancelled orders)[m
+[31m-  double get totalRevenue => orders[m
+[32m+[m[32m        case TimeFilter.last30Days:[m
+[32m+[m[32m          return created.isAfter(now.subtract(const Duration(days: 30)));[m
+[32m+[m
+[32m+[m[32m        case TimeFilter.all:[m
+[32m+[m[32m          return true;[m
+[32m+[m[32m      }[m
+[32m+[m[32m    }).toList();[m
+[32m+[m[32m  }[m
+[32m+[m
+[32m+[m[32m  // ================= ANALYTICS =================[m
+[32m+[m
+[32m+[m[32m  int get totalOrders => filteredOrders.length;[m
+[32m+[m
+[32m+[m[32m  double get totalRevenue => filteredOrders[m
+       .where((o) => o.status != "Cancelled")[m
+       .fold(0.0, (sum, o) => sum + o.total);[m
+ [m
+[31m-  /// Orders grouped by status[m
+[31m-  Map<String, int> get ordersByStatus {[m
+[31m-    final Map<String, int> map = {};[m
+[31m-    for (final o in orders) {[m
+[32m+[m[32m  Map<String, int> get statusCount {[m
+[32m+[m[32m    final Map<String, int> map = {[m
+[32m+[m[32m      "Placed": 0,[m
+[32m+[m[32m      "Packed": 0,[m
+[32m+[m[32m      "Shipped": 0,[m
+[32m+[m[32m      "Delivered": 0,[m
+[32m+[m[32m      "Cancelled": 0,[m
+[32m+[m[32m    };[m
+[32m+[m
+[32m+[m[32m    for (final o in filteredOrders) {[m
+       map[o.status] = (map[o.status] ?? 0) + 1;[m
+     }[m
+[31m-    return map;[m
+[31m-  }[m
+ [m
+[31m-  /// Count orders by a specific status[m
+[31m-  int countByStatus(String status) {[m
+[31m-    return orders.where((o) => o.status == status).length;[m
+[32m+[m[32m    return map;[m
+   }[m
+ [m
+[31m-  /// Revenue trend (cumulative, chronological)[m
+   List<double> get revenueTrend {[m
+     double sum = 0;[m
+     final List<double> points = [];[m
+ [m
+[31m-    for (final o in orders) {[m
+[32m+[m[32m    for (final o in filteredOrders) {[m
+       if (o.status != "Cancelled") {[m
+         sum += o.total;[m
+         points.add(sum);[m
+[36m@@ -115,11 +141,12 @@[m [mclass OrdersController extends GetxController {[m
+     return points;[m
+   }[m
+ [m
+[31m-  /// Top selling products (name → quantity)[m
+[32m+[m[32m  // ================= TOP PRODUCTS =================[m
+[32m+[m
+   Map<String, int> get productSales {[m
+     final Map<String, int> map = {};[m
+ [m
+[31m-    for (final o in orders) {[m
+[32m+[m[32m    for (final o in filteredOrders) {[m
+       if (o.status == "Cancelled") continue;[m
+ [m
+       for (final item in o.items) {[m
+[36m@@ -129,7 +156,6 @@[m [m
