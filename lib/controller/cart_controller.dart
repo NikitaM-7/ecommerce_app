@@ -24,7 +24,7 @@ class CartController extends GetxController {
   double get total => cartItems.fold(0.0, (sum, item) => sum + item.price);
 
   // ---------------- ADD ----------------
-  void add(ProductModel product) {
+ void add(ProductModel product) {
     if (_key.isEmpty) return;
 
     final list = List<ProductModel>.from(_userCarts[_key] ?? []);
